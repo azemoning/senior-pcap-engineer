@@ -55,7 +55,7 @@ spe export spe-20260711-a3f2 --upload s3://forensics/
 
 ## Requirements
 
-- Go 1.22+
+- Go 1.24+
 - kubectl configured with cluster access
 - Kubernetes 1.23+ (for ephemeral containers)
 - tcpdump in target pods (fallback for K8s < 1.23)

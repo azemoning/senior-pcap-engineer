@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -183,6 +184,12 @@ func (e *Engine) captureOne(ctx context.Context, capturer Capturer, target resol
 func (e *Engine) supportsEphemeral(version string) bool {
 	if version == "" {
 		return true
+	}
+	if strings.HasPrefix(version, "1.1") ||
+		version == "1.20" ||
+		version == "1.21" ||
+		version == "1.22" {
+		return false
 	}
 	return true
 }
