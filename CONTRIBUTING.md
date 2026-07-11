@@ -1,6 +1,6 @@
-# Contributing to spe
+# Contributing to Senior PCAP Engineer (spe)
 
-Thanks for your interest in contributing to spe (Senior PCAP Engineer)!
+Thanks for your interest in contributing to Senior PCAP Engineer (spe)!
 
 ## Getting Started
 

@@ -13,8 +13,10 @@ var (
 var rootCmd = &cobra.Command{
 	Use:   "spe",
 	Short: "Senior PCAP Engineer — automated multi-pod packet capture for Kubernetes",
-	Long: `spe (Senior PCAP Engineer) is a standalone CLI tool for automated packet
-capture across multiple Kubernetes pods, namespaces, and worker nodes.
+	Long: `Senior PCAP Engineer (spe) — automated multi-pod packet capture for Kubernetes.
+
+A standalone CLI tool for capturing packets across multiple Kubernetes pods,
+namespaces, and worker nodes in parallel. No DaemonSet or operator required.
 
 Features:
   - Parallel fan-out capture across multiple pods
