@@ -2,6 +2,7 @@ package output
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"sort"
 
@@ -24,27 +25,36 @@ func MergePcapFiles(inputFiles []string, outputPath string) error {
 	var linkType layers.LinkType = layers.LinkTypeEthernet
 
 	for i, file := range inputFiles {
-		f, err := os.Open(file)
-		if err != nil {
-			return fmt.Errorf("opening %s: %w", file, err)
-		}
-		defer f.Close()
-
-		reader, err := pcapgo.NewReader(f)
-		if err != nil {
-			return fmt.Errorf("creating reader for %s: %w", file, err)
-		}
-
-		if i == 0 {
-			linkType = reader.LinkType()
-		}
-
-		for {
-			data, ci, err := reader.ReadPacketData()
+		err := func() error {
+			f, err := os.Open(file)
 			if err != nil {
-				break
+				return fmt.Errorf("opening %s: %w", file, err)
 			}
-			allPackets = append(allPackets, timestampedPacket{data: data, ci: ci})
+			defer f.Close()
+
+			reader, err := pcapgo.NewReader(f)
+			if err != nil {
+				return fmt.Errorf("creating reader for %s: %w", file, err)
+			}
+
+			if i == 0 {
+				linkType = reader.LinkType()
+			}
+
+			for {
+				data, ci, err := reader.ReadPacketData()
+				if err == io.EOF {
+					break
+				}
+				if err != nil {
+					return fmt.Errorf("reading packet from %s: %w", file, err)
+				}
+				allPackets = append(allPackets, timestampedPacket{data: data, ci: ci})
+			}
+			return nil
+		}()
+		if err != nil {
+			return err
 		}
 	}
 
