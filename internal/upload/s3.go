@@ -12,6 +12,10 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 )
 
+type S3Client interface {
+	PutObject(ctx context.Context, params *s3.PutObjectInput, optFns ...func(*s3.Options)) (*s3.PutObjectOutput, error)
+}
+
 func ParseS3URL(url string) (bucket, key string, err error) {
 	if !strings.HasPrefix(url, "s3://") {
 		return "", "", fmt.Errorf("not an S3 URL: %s", url)
@@ -31,18 +35,11 @@ func ParseS3URL(url string) (bucket, key string, err error) {
 	return bucket, key, nil
 }
 
-func UploadDir(ctx context.Context, localDir, s3URL string) error {
+func UploadDir(ctx context.Context, client S3Client, localDir, s3URL string) error {
 	bucket, prefix, err := ParseS3URL(s3URL)
 	if err != nil {
 		return err
 	}
-
-	cfg, err := awsconfig.LoadDefaultConfig(ctx)
-	if err != nil {
-		return fmt.Errorf("loading AWS config: %w", err)
-	}
-
-	client := s3.NewFromConfig(cfg)
 
 	return filepath.Walk(localDir, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
@@ -56,6 +53,8 @@ func UploadDir(ctx context.Context, localDir, s3URL string) error {
 		if err != nil {
 			return err
 		}
+
+		relPath = filepath.ToSlash(relPath)
 
 		key := prefix + "/" + relPath
 		if prefix == "" {
@@ -79,4 +78,12 @@ func UploadDir(ctx context.Context, localDir, s3URL string) error {
 
 		return nil
 	})
+}
+
+func NewDefaultS3Client(ctx context.Context) (S3Client, error) {
+	cfg, err := awsconfig.LoadDefaultConfig(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("loading AWS config: %w", err)
+	}
+	return s3.NewFromConfig(cfg), nil
 }
