@@ -1,7 +1,6 @@
 package capture
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -88,7 +87,6 @@ func (ec *EphemeralCapture) CapturePod(ctx context.Context, target resolver.PodT
 	go func() {
 		defer close(outCh)
 		err := executor.StreamWithContext(ctx, remotecommand.StreamOptions{
-			Stdin:  io.NopCloser(bytes.NewReader(nil)),
 			Stdout: &channelWriter{ch: outCh, ctx: ctx},
 			Stderr: io.Discard,
 			Tty:    false,
@@ -103,7 +101,7 @@ func (ec *EphemeralCapture) CapturePod(ctx context.Context, target resolver.PodT
 }
 
 func (ec *EphemeralCapture) waitForContainer(ctx context.Context, namespace, podName, containerName string) error {
-	for i := 0; i < 30; i++ {
+	for i := 0; i < 120; i++ {
 		pod, err := ec.client.Pods(namespace).Get(ctx, podName, metav1.GetOptions{})
 		if err != nil {
 			return err
