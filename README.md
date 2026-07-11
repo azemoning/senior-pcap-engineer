@@ -2,6 +2,14 @@
 
 Automated multi-pod packet capture for Kubernetes.
 
+## Why "Senior PCAP Engineer"?
+
+In the Kubernetes world, everyone is a "Certified Kubernetes Administrator" or a "Certified Kubernetes Application Developer." But when production is on fire and packets are being dropped, who do you call? The Senior PCAP Engineer — the one who actually reads pcap files for fun.
+
+This tool exists because capturing traffic across multiple pods shouldn't require writing a bash loop with ksniff, SSH-ing into nodes, or deploying a DaemonSet. Sometimes you just need packets, and you need them now.
+
+`spe` is the CLI that makes you feel like a Senior PCAP Engineer, even if you're just an SRE who got paged at 3am.
+
 ## Install
 
 ```bash
