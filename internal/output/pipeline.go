@@ -3,6 +3,7 @@ package output
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 )
 
 type OutputOpts struct {
@@ -26,6 +27,8 @@ func (p *Pipeline) Process(files []string, opts OutputOpts) error {
 	switch opts.Mode {
 	case "fanout":
 		return p.processFanout(files)
+	case "merge":
+		return MergePcapFiles(files, filepath.Join(opts.OutputDir, "merged.pcap"))
 	default:
 		return fmt.Errorf("unsupported mode: %s", opts.Mode)
 	}
