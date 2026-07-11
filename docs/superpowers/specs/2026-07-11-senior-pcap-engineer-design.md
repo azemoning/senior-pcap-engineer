@@ -6,7 +6,7 @@
 
 ## Overview
 
-`senior-pcap-engineer` is a standalone Go CLI tool for automated packet capture across multiple Kubernetes pods, namespaces, and worker nodes. It combines the best features of ksniff, kubeshark, and Cilium Hubble into a single CLI-driven tool — without requiring any cluster-side components (DaemonSet, operator, etc.).
+`spe` (Senior PCAP Engineer) is a standalone Go CLI tool for automated packet capture across multiple Kubernetes pods, namespaces, and worker nodes. It combines the best features of ksniff, kubeshark, and Cilium Hubble into a single CLI-driven tool — without requiring any cluster-side components (DaemonSet, operator, etc.).
 
 **Value proposition over ksniff:**
 - Native multi-pod capture with parallel fan-out
@@ -21,13 +21,13 @@
 ### Command Structure
 
 ```
-senior-pcap-engineer start [flags]           # Start a capture session
-senior-pcap-engineer list                    # List running/completed captures
-senior-pcap-engineer stop <session-id>       # Stop a running capture
-senior-pcap-engineer export <session-id>     # Upload to S3/GCS
+spe start [flags]           # Start a capture session
+spe list                    # List running/completed captures
+spe stop <session-id>       # Stop a running capture
+spe export <session-id>     # Upload to S3/GCS
 ```
 
-Can also be invoked as a kubectl plugin: `kubectl senior-pcap-engineer start ...`
+Can also be invoked as a kubectl plugin: `kubectl spe start ...`
 
 ### Targeting Flags (composable, AND logic)
 
@@ -64,32 +64,33 @@ All flags compose with AND logic. If multiple are specified, a pod must match al
 
 ```bash
 # Troubleshoot: capture 2 minutes of traffic from all api pods in prod
-senior-pcap-engineer start --namespace prod --pod "api-*" --duration 2m --filter "port 8080"
+spe start --namespace prod --pod "api-*" --duration 2m --filter "port 8080"
 
 # Forensics: capture from pods matching labels, merge into single timeline, upload
-senior-pcap-engineer start --label "app=payment" --namespace prod \
+spe start --label "app=payment" --namespace prod \
   --mode merge --duration 10m --format both \
   --upload s3://forensics/case-42
 
 # Service capture: all pods behind a service
-senior-pcap-engineer start --service api-gateway --namespace prod \
+spe start --service api-gateway --namespace prod \
   --filter "tcp" --duration 5m
 
 # List past captures
-senior-pcap-engineer list
+spe list
 
 # Stop a running capture
-senior-pcap-engineer stop spe-20260711-a3f2
+spe stop spe-20260711-a3f2
 
 # Export a completed capture to S3
-senior-pcap-engineer export spe-20260711-a3f2 --upload s3://forensics/
+spe export spe-20260711-a3f2 --upload s3://forensics/
 ```
 
 ## Architecture
 
 ```
 ┌─────────────────────────────────────────────────────┐
-│               senior-pcap-engineer                  │
+│                    spe                              │
+│           (Senior PCAP Engineer)                    │
 │                    (CLI binary)                      │
 ├─────────────────────────────────────────────────────┤
 │                                                     │
@@ -207,7 +208,7 @@ For each target pod (parallel goroutines):
 
 Each capture gets a session ID: `spe-<date>-<short-hash>`
 
-Session metadata stored in `~/.senior-pcap-engineer/sessions/<id>.json`:
+Session metadata stored in `~/.spe/sessions/<id>.json`:
 ```json
 {
   "id": "spe-20260711-a3f2",
