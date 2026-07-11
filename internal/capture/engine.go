@@ -158,6 +158,13 @@ func (e *Engine) captureOne(ctx context.Context, capturer Capturer, target resol
 		select {
 		case chunk, ok := <-outCh:
 			if !ok {
+				select {
+				case captureErr := <-errCh:
+					if captureErr != nil {
+						return "", captureErr
+					}
+				default:
+				}
 				return filename, nil
 			}
 			if _, err := f.Write(chunk); err != nil {
