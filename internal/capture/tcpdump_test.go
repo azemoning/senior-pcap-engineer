@@ -9,14 +9,23 @@ func TestBuildTcpdumpCommand_Basic(t *testing.T) {
 	if cmd[0] != "tcpdump" {
 		t.Errorf("expected tcpdump, got %s", cmd[0])
 	}
-	found := false
-	for _, arg := range cmd {
-		if arg == "-w" || arg == "-" {
-			found = true
+	foundWriteStdout := false
+	for i, arg := range cmd {
+		if arg == "-w" && i+1 < len(cmd) && cmd[i+1] == "-" {
+			foundWriteStdout = true
 		}
 	}
-	if !found {
-		t.Error("expected -w - in command")
+	if !foundWriteStdout {
+		t.Error("expected -w - as consecutive args in command")
+	}
+	foundSnaplen := false
+	for i, arg := range cmd {
+		if arg == "-s" && i+1 < len(cmd) && cmd[i+1] == "0" {
+			foundSnaplen = true
+		}
+	}
+	if !foundSnaplen {
+		t.Error("expected -s 0 in command")
 	}
 }
 
