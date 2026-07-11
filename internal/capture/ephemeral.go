@@ -25,6 +25,22 @@ type EphemeralCapture struct {
 	debugImage string
 }
 
+type channelWriter struct {
+	ch  chan<- []byte
+	ctx context.Context
+}
+
+func (w *channelWriter) Write(p []byte) (int, error) {
+	chunk := make([]byte, len(p))
+	copy(chunk, p)
+	select {
+	case w.ch <- chunk:
+		return len(p), nil
+	case <-w.ctx.Done():
+		return 0, w.ctx.Err()
+	}
+}
+
 func NewEphemeralCapture(client *k8s.Client, debugImage string) *EphemeralCapture {
 	if debugImage == "" {
 		debugImage = defaultDebugImage
@@ -35,7 +51,7 @@ func NewEphemeralCapture(client *k8s.Client, debugImage string) *EphemeralCaptur
 	}
 }
 
-func (ec *EphemeralCapture) CapturePod(ctx context.Context, target resolver.PodTarget, opts TcpdumpOpts) (<-chan []byte, error) {
+func (ec *EphemeralCapture) CapturePod(ctx context.Context, target resolver.PodTarget, opts TcpdumpOpts) (<-chan []byte, <-chan error, error) {
 	ecName := fmt.Sprintf("%s-%d", ephemeralPrefix, time.Now().UnixNano())
 
 	ecContainer := &corev1.EphemeralContainer{
@@ -51,21 +67,25 @@ func (ec *EphemeralCapture) CapturePod(ctx context.Context, target resolver.PodT
 
 	err := ec.client.AddEphemeralContainer(ctx, target.Namespace, target.Name, ecContainer)
 	if err != nil {
-		return nil, fmt.Errorf("adding ephemeral container: %w", err)
+		return nil, nil, fmt.Errorf("adding ephemeral container: %w", err)
 	}
 
 	err = ec.waitForContainer(ctx, target.Namespace, target.Name, ecName)
 	if err != nil {
-		return nil, fmt.Errorf("waiting for ephemeral container: %w", err)
+		return nil, nil, fmt.Errorf("waiting for ephemeral container: %w", err)
 	}
 
 	outCh := make(chan []byte, 100)
+	errCh := make(chan error, 1)
 	go func() {
 		defer close(outCh)
-		ec.streamOutput(ctx, target.Namespace, target.Name, ecName, outCh)
+		if err := ec.streamOutput(ctx, target.Namespace, target.Name, ecName, outCh); err != nil {
+			errCh <- err
+		}
+		close(errCh)
 	}()
 
-	return outCh, nil
+	return outCh, errCh, nil
 }
 
 func (ec *EphemeralCapture) waitForContainer(ctx context.Context, namespace, podName, containerName string) error {
@@ -95,38 +115,22 @@ func (ec *EphemeralCapture) waitForContainer(ctx context.Context, namespace, pod
 	return fmt.Errorf("timeout waiting for ephemeral container %s", containerName)
 }
 
-func (ec *EphemeralCapture) streamOutput(ctx context.Context, namespace, podName, containerName string, outCh chan<- []byte) {
-	cmd := BuildTcpdumpCommand(TcpdumpOpts{})
-
-	executor, err := ec.client.Exec(ctx, namespace, podName, containerName, cmd)
+func (ec *EphemeralCapture) streamOutput(ctx context.Context, namespace, podName, containerName string, outCh chan<- []byte) error {
+	executor, err := ec.client.Attach(ctx, namespace, podName, containerName)
 	if err != nil {
-		return
+		return fmt.Errorf("attaching to container: %w", err)
 	}
 
-	var stdout bytes.Buffer
 	err = executor.StreamWithContext(ctx, remotecommand.StreamOptions{
 		Stdin:  io.NopCloser(bytes.NewReader(nil)),
-		Stdout: &stdout,
+		Stdout: &channelWriter{ch: outCh, ctx: ctx},
 		Stderr: io.Discard,
 		Tty:    false,
 	})
 	if err != nil {
-		return
+		return fmt.Errorf("streaming output: %w", err)
 	}
-
-	data := stdout.Bytes()
-	chunkSize := 64 * 1024
-	for i := 0; i < len(data); i += chunkSize {
-		end := i + chunkSize
-		if end > len(data) {
-			end = len(data)
-		}
-		select {
-		case outCh <- data[i:end]:
-		case <-ctx.Done():
-			return
-		}
-	}
+	return nil
 }
 
 func (ec *EphemeralCapture) Cleanup(ctx context.Context, namespace, podName string) error {

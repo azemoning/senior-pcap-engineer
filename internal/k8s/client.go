@@ -106,6 +106,25 @@ func (c *Client) Exec(ctx context.Context, namespace, pod, container string, com
 	return executor, nil
 }
 
+func (c *Client) Attach(ctx context.Context, namespace, pod, container string) (remotecommand.Executor, error) {
+	req := c.clientset.CoreV1().RESTClient().Post().
+		Resource("pods").
+		Namespace(namespace).
+		Name(pod).
+		SubResource("attach").
+		Param("container", container)
+
+	req.Param("stdout", "true")
+	req.Param("stderr", "true")
+
+	executor, err := remotecommand.NewSPDYExecutor(c.config, "POST", req.URL())
+	if err != nil {
+		return nil, fmt.Errorf("creating attach executor: %w", err)
+	}
+
+	return executor, nil
+}
+
 func (c *Client) AddEphemeralContainer(ctx context.Context, namespace, podName string, ec *corev1.EphemeralContainer) error {
 	pod, err := c.Pods(namespace).Get(ctx, podName, metav1.GetOptions{})
 	if err != nil {
