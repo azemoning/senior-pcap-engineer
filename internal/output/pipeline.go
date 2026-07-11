@@ -24,6 +24,22 @@ func (p *Pipeline) Process(files []string, opts OutputOpts) error {
 		return fmt.Errorf("no files to process")
 	}
 
+	switch opts.Format {
+	case "json":
+		return GenerateFlowLogs(files, filepath.Join(opts.OutputDir, "flows.json"))
+	case "both":
+		if err := p.processByMode(files, opts); err != nil {
+			return err
+		}
+		return GenerateFlowLogs(files, filepath.Join(opts.OutputDir, "flows.json"))
+	case "pcap", "":
+		return p.processByMode(files, opts)
+	default:
+		return fmt.Errorf("unsupported format: %s", opts.Format)
+	}
+}
+
+func (p *Pipeline) processByMode(files []string, opts OutputOpts) error {
 	switch opts.Mode {
 	case "fanout":
 		return p.processFanout(files)
