@@ -54,11 +54,12 @@ func NewEphemeralCapture(client *k8s.Client, debugImage string) *EphemeralCaptur
 func (ec *EphemeralCapture) CapturePod(ctx context.Context, target resolver.PodTarget, opts TcpdumpOpts) (<-chan []byte, <-chan error, error) {
 	ecName := fmt.Sprintf("%s-%d", ephemeralPrefix, time.Now().UnixNano())
 
+	// Create ephemeral container with sleep (not tcpdump — we exec tcpdump separately)
 	ecContainer := &corev1.EphemeralContainer{
 		EphemeralContainerCommon: corev1.EphemeralContainerCommon{
 			Name:    ecName,
 			Image:   ec.debugImage,
-			Command: BuildTcpdumpCommand(opts),
+			Command: []string{"sleep", "infinity"},
 			Stdin:   true,
 			TTY:     false,
 		},
@@ -75,12 +76,25 @@ func (ec *EphemeralCapture) CapturePod(ctx context.Context, target resolver.PodT
 		return nil, nil, fmt.Errorf("waiting for ephemeral container: %w", err)
 	}
 
+	// Exec tcpdump inside the ephemeral container (like ksniff)
+	tcpdumpCmd := BuildTcpdumpCommand(opts)
+	executor, err := ec.client.Exec(ctx, target.Namespace, target.Name, ecName, tcpdumpCmd)
+	if err != nil {
+		return nil, nil, fmt.Errorf("creating exec for tcpdump: %w", err)
+	}
+
 	outCh := make(chan []byte, 100)
 	errCh := make(chan error, 1)
 	go func() {
 		defer close(outCh)
-		if err := ec.streamOutput(ctx, target.Namespace, target.Name, ecName, outCh); err != nil {
-			errCh <- err
+		err := executor.StreamWithContext(ctx, remotecommand.StreamOptions{
+			Stdin:  io.NopCloser(bytes.NewReader(nil)),
+			Stdout: &channelWriter{ch: outCh, ctx: ctx},
+			Stderr: io.Discard,
+			Tty:    false,
+		})
+		if err != nil {
+			errCh <- fmt.Errorf("streaming tcpdump output: %w", err)
 		}
 		close(errCh)
 	}()
@@ -113,24 +127,6 @@ func (ec *EphemeralCapture) waitForContainer(ctx context.Context, namespace, pod
 		}
 	}
 	return fmt.Errorf("timeout waiting for ephemeral container %s", containerName)
-}
-
-func (ec *EphemeralCapture) streamOutput(ctx context.Context, namespace, podName, containerName string, outCh chan<- []byte) error {
-	executor, err := ec.client.Attach(ctx, namespace, podName, containerName)
-	if err != nil {
-		return fmt.Errorf("attaching to container: %w", err)
-	}
-
-	err = executor.StreamWithContext(ctx, remotecommand.StreamOptions{
-		Stdin:  io.NopCloser(bytes.NewReader(nil)),
-		Stdout: &channelWriter{ch: outCh, ctx: ctx},
-		Stderr: io.Discard,
-		Tty:    false,
-	})
-	if err != nil {
-		return fmt.Errorf("streaming output: %w", err)
-	}
-	return nil
 }
 
 func (ec *EphemeralCapture) Cleanup(ctx context.Context, namespace, podName string) error {

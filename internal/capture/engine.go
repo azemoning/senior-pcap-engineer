@@ -155,14 +155,16 @@ func (e *Engine) captureOne(ctx context.Context, capturer Capturer, target resol
 	}
 	defer f.Close()
 
+	// Drain all data from channels until they close or context expires
 	for {
 		select {
 		case chunk, ok := <-outCh:
 			if !ok {
+				// outCh closed — drain errCh then return
 				select {
 				case captureErr := <-errCh:
 					if captureErr != nil {
-						return "", captureErr
+						return filename, captureErr
 					}
 				default:
 				}
@@ -173,10 +175,25 @@ func (e *Engine) captureOne(ctx context.Context, capturer Capturer, target resol
 			}
 		case captureErr, ok := <-errCh:
 			if ok && captureErr != nil {
-				return "", captureErr
+				// Error from capture — still drain remaining data
+				for chunk := range outCh {
+					f.Write(chunk)
+				}
+				return filename, captureErr
 			}
 		case <-ctx.Done():
-			return "", ctx.Err()
+			// Timeout — drain remaining buffered data before returning
+			for {
+				select {
+				case chunk, ok := <-outCh:
+					if !ok {
+						return filename, nil
+					}
+					f.Write(chunk)
+				default:
+					return filename, nil
+				}
+			}
 		}
 	}
 }
