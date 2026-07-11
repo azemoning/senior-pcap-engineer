@@ -1,10 +1,8 @@
 # Contributing to Senior PCAP Engineer (spe)
 
-Thanks for your interest in contributing to Senior PCAP Engineer (spe)!
+## Getting started
 
-## Getting Started
-
-1. Fork the repository
+1. Fork the repo
 2. Clone your fork
 3. Create a feature branch: `git checkout -b my-feature`
 4. Make your changes
@@ -12,36 +10,26 @@ Thanks for your interest in contributing to Senior PCAP Engineer (spe)!
 6. Commit with a clear message
 7. Push and open a PR
 
-## Development Setup
+## Development setup
 
 ```bash
-# Prerequisites
-# - Go 1.24+
-# - Docker (for kind cluster e2e tests)
-# - kubectl
+# Prerequisites: Go 1.24+, Docker, kubectl
 
-# Build
-make build
-
-# Run unit tests
-make test-short
-
-# Run all tests (requires kind cluster)
-make test
-
-# Lint
-make lint
+make build          # Build binary
+make test-short     # Unit tests
+make test           # Full tests (needs kind cluster)
+make lint           # go vet
 ```
 
-## Code Guidelines
+## Code style
 
-- Follow Go conventions and existing code style
-- Write tests before implementation (TDD)
-- Keep functions focused and small
-- Use meaningful error messages with context: `fmt.Errorf("doing thing: %w", err)`
-- Do not commit secrets, kubeconfig files, or capture data
+- Follow existing patterns in the codebase
+- Write tests first (TDD)
+- Keep functions small and focused
+- Wrap errors with context: `fmt.Errorf("doing thing: %w", err)`
+- Don't commit secrets, kubeconfig files, or capture data
 
-## Project Structure
+## Project structure
 
 ```
 main.go                    # Entry point
@@ -55,19 +43,19 @@ internal/
   upload/                  # S3 upload
 ```
 
-## Pull Requests
+## Pull requests
 
-- Keep PRs focused — one feature or fix per PR
-- Include tests for new functionality
-- Update README if adding new CLI flags or features
-- Ensure `make test-short` and `make lint` pass before submitting
+- One feature or fix per PR
+- Include tests for new code
+- Update README if you add CLI flags
+- Make sure `make test-short` and `make lint` pass before pushing
 
-## Reporting Issues
+## Issues
 
-- Use GitHub Issues
-- Include steps to reproduce
-- Include `spe --version`, Go version, and Kubernetes version
-- If reporting a capture issue, include the `spe start` command and error output
+Open a GitHub Issue with:
+- Steps to reproduce
+- Output from `spe --version`, `go version`, `kubectl version`
+- The `spe start` command you ran and the error output
 
 ## License
 

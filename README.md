@@ -4,11 +4,11 @@ Automated multi-pod packet capture for Kubernetes.
 
 ## Why "Senior PCAP Engineer"?
 
-In the Kubernetes world, everyone is a "Certified Kubernetes Administrator" or a "Certified Kubernetes Application Developer." But when production is on fire and packets are being dropped, who do you call? The Senior PCAP Engineer — the one who actually reads pcap files for fun.
+If you've ever looped ksniff across pods with a bash one-liner while Slack was on fire, this tool is for you.
 
-This tool exists because capturing traffic across multiple pods shouldn't require writing a bash loop with ksniff, SSH-ing into nodes, or deploying a DaemonSet. Sometimes you just need packets, and you need them now.
+The Kubernetes ecosystem has certifications for everything, but nobody certifies the person who actually reads pcap files at 3am when packets are getting dropped and nobody knows why. That person is the Senior PCAP Engineer. This CLI exists to make that job slightly less painful.
 
-`spe` is the CLI that makes you feel like a Senior PCAP Engineer, even if you're just an SRE who got paged at 3am.
+It captures traffic from multiple pods in parallel, merges the pcaps into a single timeline, and optionally generates JSON flow logs you can throw into your SIEM. No DaemonSet, no operator, no sidecar. Just a binary that talks to the K8s API and runs tcpdump for you.
 
 ## Install
 
@@ -32,10 +32,9 @@ go install github.com/azemoning/senior-pcap-engineer@latest
 ### Container image
 
 ```bash
-# Pull from GitHub Container Registry
 docker pull ghcr.io/azemoning/senior-pcap-engineer:latest
 
-# Run in a cluster
+# Run inside a cluster
 kubectl run spe --rm -it \
   --image=ghcr.io/azemoning/senior-pcap-engineer:latest \
   --restart=Never \
@@ -87,7 +86,7 @@ spe list
 spe export spe-20260711-a3f2 --upload s3://forensics/
 ```
 
-## How It Works
+## How it works
 
 1. Resolves target pods by label, name pattern, or service
 2. Creates ephemeral debug containers (or uses direct exec on older K8s)
