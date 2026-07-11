@@ -1,0 +1,119 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+
+      - name: Build
+        run: make build
+
+      - name: Unit tests
+        run: make test-short
+
+      - name: Lint
+        run: make lint
+
+  e2e:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+
+      - name: Create kind cluster
+        uses: helm/kind-action@v1
+        with:
+          cluster_name: spe-test
+          config: e2e/kind-config.yaml
+
+      - name: Deploy test workloads
+        run: kubectl apply -f e2e/test-workloads.yaml
+
+      - name: Wait for pods
+        run: |
+          kubectl wait --for=condition=ready pod -l app=nginx -n e2e-test --timeout=120s
+          kubectl wait --for=condition=ready pod/traffic-gen -n e2e-test --timeout=120s
+
+      - name: Load debug image into kind
+        run: |
+          docker pull nicolaka/netshoot
+          kind load docker-image nicolaka/netshoot --name spe-test
+
+      - name: Build spe
+        run: make build
+
+      - name: Generate traffic
+        run: |
+          for i in $(seq 1 20); do
+            kubectl exec -n e2e-test traffic-gen -- curl -s http://nginx-svc.e2e-test.svc.cluster.local/ > /dev/null 2>&1 &
+          done
+          wait
+
+      - name: Test label selector
+        run: |
+          ./spe start --namespace e2e-test --label "app=nginx" --duration 10s &
+          SPE_PID=$!
+          sleep 3
+          for i in $(seq 1 20); do
+            kubectl exec -n e2e-test traffic-gen -- curl -s http://nginx-svc.e2e-test.svc.cluster.local/ > /dev/null 2>&1 &
+          done
+          wait $SPE_PID
+          ls -la spe-*/e2e-test/*.pcap | grep -q ".pcap"
+
+      - name: Test pod glob
+        run: |
+          rm -rf spe-*
+          ./spe start --namespace e2e-test --pod "nginx-*" --duration 10s &
+          SPE_PID=$!
+          sleep 3
+          for i in $(seq 1 20); do
+            kubectl exec -n e2e-test traffic-gen -- curl -s http://nginx-svc.e2e-test.svc.cluster.local/ > /dev/null 2>&1 &
+          done
+          wait $SPE_PID
+          ls spe-*/e2e-test/*.pcap | wc -l | grep -q "2"
+
+      - name: Test service selector
+        run: |
+          rm -rf spe-*
+          ./spe start --namespace e2e-test --service nginx-svc --duration 10s &
+          SPE_PID=$!
+          sleep 3
+          for i in $(seq 1 20); do
+            kubectl exec -n e2e-test traffic-gen -- curl -s http://nginx-svc.e2e-test.svc.cluster.local/ > /dev/null 2>&1 &
+          done
+          wait $SPE_PID
+          ls spe-*/e2e-test/*.pcap | wc -l | grep -q "2"
+
+      - name: Test merge + JSON
+        run: |
+          rm -rf spe-*
+          ./spe start --namespace e2e-test --label "app=nginx" --duration 10s --mode merge --format both &
+          SPE_PID=$!
+          sleep 3
+          for i in $(seq 1 20); do
+            kubectl exec -n e2e-test traffic-gen -- curl -s http://nginx-svc.e2e-test.svc.cluster.local/ > /dev/null 2>&1 &
+          done
+          wait $SPE_PID
+          test -f spe-*/merged.pcap
+          test -f spe-*/flows.json
+
+      - name: Test spe list
+        run: ./spe list

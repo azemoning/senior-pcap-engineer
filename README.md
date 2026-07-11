@@ -12,15 +12,50 @@ This tool exists because capturing traffic across multiple pods shouldn't requir
 
 ## Install
 
+### Binary releases
+
+Download from [GitHub Releases](https://github.com/azemoning/senior-pcap-engineer/releases) for Linux, macOS, and Windows.
+
 ```bash
-go install github.com/senior-pcap-engineer/spe@latest
+# Linux amd64
+curl -LO https://github.com/azemoning/senior-pcap-engineer/releases/latest/download/spe-linux-amd64
+chmod +x spe-linux-amd64
+sudo mv spe-linux-amd64 /usr/local/bin/spe
 ```
 
-Or build from source:
+### Go install
 
 ```bash
-git clone https://github.com/senior-pcap-engineer/spe.git
-cd spe
+go install github.com/azemoning/senior-pcap-engineer@latest
+```
+
+### Container image
+
+```bash
+# Pull from GitHub Container Registry
+docker pull ghcr.io/azemoning/senior-pcap-engineer:latest
+
+# Run in a cluster
+kubectl run spe --rm -it \
+  --image=ghcr.io/azemoning/senior-pcap-engineer:latest \
+  --restart=Never \
+  --overrides='{
+    "spec": {
+      "serviceAccountName": "spe",
+      "containers": [{
+        "name": "spe",
+        "image": "ghcr.io/azemoning/senior-pcap-engineer:latest",
+        "command": ["spe", "start", "--namespace", "prod", "--label", "app=api", "--duration", "2m"]
+      }]
+    }
+  }'
+```
+
+### Build from source
+
+```bash
+git clone https://github.com/azemoning/senior-pcap-engineer.git
+cd senior-pcap-engineer
 make build
 ```
 
