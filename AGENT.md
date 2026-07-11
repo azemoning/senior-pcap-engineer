@@ -20,7 +20,7 @@ internal/
 
 ## Tech Stack
 
-- **Language:** Go 1.22+
+- **Language:** Go 1.24+
 - **CLI:** github.com/spf13/cobra
 - **K8s:** k8s.io/client-go, k8s.io/api, k8s.io/apimachinery
 - **Pcap:** github.com/google/gopacket
@@ -62,4 +62,4 @@ spe export <session-id> --upload s3://bucket/path
 - Keep functions focused and small
 - Use meaningful error messages with context
 - Do not commit secrets, kubeconfig files, or capture data
-- **Go version must stay at 1.22** — do not let `go mod tidy` bump it (Go 1.26 toolchain auto-bumps; always revert to `go 1.22` after running tidy)
+- **Go version must stay at 1.24** — required by AWS SDK dependency; do not let `go mod tidy` bump it beyond 1.24
