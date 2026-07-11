@@ -1,19 +1,23 @@
 BINARY_NAME=spe
 VERSION=$(shell git describe --tags --always --dirty 2>/dev/null || echo "dev")
+GOFLAGS=-ldflags "-X main.version=$(VERSION)"
 
-.PHONY: build test clean lint
+.PHONY: build test test-short clean install lint
 
 build:
-	go build -ldflags "-X main.version=$(VERSION)" -o $(BINARY_NAME) .
+	go build $(GOFLAGS) -o $(BINARY_NAME) .
 
 test:
 	go test ./... -v -count=1
 
 test-short:
-	go test ./... -short -count=1
-
-lint:
-	go vet ./...
+	go test ./... -v -short -count=1
 
 clean:
 	rm -f $(BINARY_NAME)
+
+install:
+	go install $(GOFLAGS) .
+
+lint:
+	go vet ./...
