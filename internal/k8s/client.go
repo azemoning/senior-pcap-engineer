@@ -97,7 +97,6 @@ func (c *Client) Exec(ctx context.Context, namespace, pod, container string, com
 
 	req.Param("stdout", "true")
 	req.Param("stderr", "true")
-	req.Param("stdin", "true")
 
 	executor, err := remotecommand.NewSPDYExecutor(c.config, "POST", req.URL())
 	if err != nil {
