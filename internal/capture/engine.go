@@ -11,8 +11,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/senior-pcap-engineer/spe/internal/k8s"
-	"github.com/senior-pcap-engineer/spe/internal/resolver"
+	"github.com/azemoning/senior-pcap-engineer/internal/k8s"
+	"github.com/azemoning/senior-pcap-engineer/internal/resolver"
 )
 
 type Capturer interface {
@@ -44,6 +44,7 @@ type CaptureSession struct {
 	StartTime time.Time
 	Status    string
 	Files     []string
+	Errors    []string
 }
 
 type Engine struct {
@@ -124,12 +125,22 @@ func (e *Engine) Start(ctx context.Context, targets []resolver.PodTarget, opts C
 		errs = append(errs, err)
 	}
 
+	// Best-effort cleanup of ephemeral containers now that captures are done.
+	for _, t := range targets {
+		if err := capturer.Cleanup(ctx, t.Namespace, t.Name); err != nil {
+			errs = append(errs, fmt.Errorf("cleaning up %s/%s: %w", t.Namespace, t.Name, err))
+		}
+	}
+
 	if len(files) == 0 && len(errs) > 0 {
 		return nil, fmt.Errorf("all captures failed: %v", errs[0])
 	}
 
 	session.Files = files
 	session.Status = "completed"
+	for _, err := range errs {
+		session.Errors = append(session.Errors, err.Error())
+	}
 	return session, nil
 }
 
@@ -155,34 +166,42 @@ func (e *Engine) captureOne(ctx context.Context, capturer Capturer, target resol
 	}
 	defer f.Close()
 
-	// Drain all data from channels until they close or context expires
+	// Drain data from the capture channels. A capture stream error aborts the
+	// file (no partial data marked as a successful capture).
+	var firstErr error
 	for {
 		select {
 		case chunk, ok := <-outCh:
 			if !ok {
-				// outCh closed — drain errCh then return
+				outCh = nil
+				if firstErr != nil {
+					return e.abortCapture(filename, f, firstErr)
+				}
 				select {
 				case captureErr := <-errCh:
 					if captureErr != nil {
-						return filename, captureErr
+						return e.abortCapture(filename, f, captureErr)
 					}
 				default:
 				}
 				return filename, nil
 			}
 			if _, err := f.Write(chunk); err != nil {
-				return "", err
+				return e.abortCapture(filename, f, err)
 			}
 		case captureErr, ok := <-errCh:
-			if ok && captureErr != nil {
-				// Error from capture — still drain remaining data
-				for chunk := range outCh {
-					f.Write(chunk)
-				}
-				return filename, captureErr
+			if !ok {
+				errCh = nil
+				continue
+			}
+			if captureErr != nil && firstErr == nil {
+				firstErr = captureErr
 			}
 		case <-ctx.Done():
-			// Timeout — drain remaining buffered data before returning
+			if firstErr != nil {
+				return e.abortCapture(filename, f, firstErr)
+			}
+			// Timeout — flush remaining buffered chunks before returning
 			for {
 				select {
 				case chunk, ok := <-outCh:
@@ -196,6 +215,12 @@ func (e *Engine) captureOne(ctx context.Context, capturer Capturer, target resol
 			}
 		}
 	}
+}
+
+func (e *Engine) abortCapture(filename string, f *os.File, err error) (string, error) {
+	f.Close()
+	os.Remove(filename)
+	return "", err
 }
 
 func (e *Engine) supportsEphemeral(version string) bool {

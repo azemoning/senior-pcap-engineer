@@ -8,7 +8,7 @@ import (
 
 	"k8s.io/client-go/tools/remotecommand"
 
-	"github.com/senior-pcap-engineer/spe/internal/resolver"
+	"github.com/azemoning/senior-pcap-engineer/internal/resolver"
 )
 
 type ExecClient interface {

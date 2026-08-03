@@ -1,4 +1,4 @@
-module github.com/senior-pcap-engineer/spe
+module github.com/azemoning/senior-pcap-engineer
 
 go 1.24
 

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"sort"
 	"time"
 
 	"github.com/google/gopacket"
@@ -104,13 +105,36 @@ func GenerateFlowLogs(pcapFiles []string, outputPath string) error {
 	defer f.Close()
 
 	encoder := json.NewEncoder(f)
-	for key, data := range flows {
-		flags := make([]string, 0)
+	keys := make([]flowKey, 0, len(flows))
+	for key := range flows {
+		keys = append(keys, key)
+	}
+	sort.Slice(keys, func(a, b int) bool {
+		ka, kb := keys[a], keys[b]
+		if ka.SrcIP != kb.SrcIP {
+			return ka.SrcIP < kb.SrcIP
+		}
+		if ka.SrcPort != kb.SrcPort {
+			return ka.SrcPort < kb.SrcPort
+		}
+		if ka.DstIP != kb.DstIP {
+			return ka.DstIP < kb.DstIP
+		}
+		if ka.DstPort != kb.DstPort {
+			return ka.DstPort < kb.DstPort
+		}
+		return ka.Protocol < kb.Protocol
+	})
+
+	for _, key := range keys {
+		data := flows[key]
+		flags := make([]string, 0, len(data.flags))
 		for flag, present := range data.flags {
 			if present {
 				flags = append(flags, flag)
 			}
 		}
+		sort.Strings(flags)
 
 		flow := FlowLog{
 			SrcIP:     key.SrcIP,

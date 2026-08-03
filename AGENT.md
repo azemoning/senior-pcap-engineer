@@ -8,7 +8,7 @@
 
 ```
 main.go                    # Entry point
-cmd/                       # Cobra CLI commands (root, start, list, stop, export)
+cmd/                       # Cobra CLI commands (root, start, list, export)
 internal/
   k8s/                     # Kubernetes client wrapper
   resolver/                # Pod target resolution (labels, globs, services)
@@ -51,7 +51,6 @@ spe start --namespace prod --label "app=api" --duration 2m
 spe start --pod "web-*" --filter "port 8080" --mode merge
 spe start --service api-gateway --format both --upload s3://bucket/path
 spe list
-spe stop <session-id>
 spe export <session-id> --upload s3://bucket/path
 ```
 
