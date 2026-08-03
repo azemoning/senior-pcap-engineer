@@ -7,7 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/senior-pcap-engineer/spe/internal/session"
+	"github.com/azemoning/senior-pcap-engineer/internal/session"
 )
 
 var listCmd = &cobra.Command{

@@ -3,7 +3,7 @@ package main
 import (
 	"os"
 
-	"github.com/senior-pcap-engineer/spe/cmd"
+	"github.com/azemoning/senior-pcap-engineer/cmd"
 )
 
 func main() {

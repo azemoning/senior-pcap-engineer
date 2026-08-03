@@ -4,14 +4,15 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"sync"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/tools/remotecommand"
 
-	"github.com/senior-pcap-engineer/spe/internal/k8s"
-	"github.com/senior-pcap-engineer/spe/internal/resolver"
+	"github.com/azemoning/senior-pcap-engineer/internal/k8s"
+	"github.com/azemoning/senior-pcap-engineer/internal/resolver"
 )
 
 const (
@@ -22,6 +23,9 @@ const (
 type EphemeralCapture struct {
 	client     *k8s.Client
 	debugImage string
+	// started tracks the ephemeral container name created per target pod,
+	// keyed by "<namespace>/<podName>", so cleanup can terminate and remove it.
+	started sync.Map
 }
 
 type channelWriter struct {
@@ -52,6 +56,7 @@ func NewEphemeralCapture(client *k8s.Client, debugImage string) *EphemeralCaptur
 
 func (ec *EphemeralCapture) CapturePod(ctx context.Context, target resolver.PodTarget, opts TcpdumpOpts) (<-chan []byte, <-chan error, error) {
 	ecName := fmt.Sprintf("%s-%d", ephemeralPrefix, time.Now().UnixNano())
+	ec.started.Store(target.Namespace+"/"+target.Name, ecName)
 
 	// Create ephemeral container with sleep (not tcpdump — we exec tcpdump separately)
 	ecContainer := &corev1.EphemeralContainer{
@@ -128,5 +133,73 @@ func (ec *EphemeralCapture) waitForContainer(ctx context.Context, namespace, pod
 }
 
 func (ec *EphemeralCapture) Cleanup(ctx context.Context, namespace, podName string) error {
+	key := namespace + "/" + podName
+	val, ok := ec.started.Load(key)
+	if !ok {
+		return nil
+	}
+	ecName, _ := val.(string)
+
+	// Terminate the sleeping debug process so the container can be removed.
+	executor, err := ec.client.Exec(ctx, namespace, podName, ecName, []string{"kill", "1"})
+	if err != nil {
+		return fmt.Errorf("creating exec to terminate ephemeral container %s: %w", ecName, err)
+	}
+	if err := executor.StreamWithContext(ctx, remotecommand.StreamOptions{
+		Stdout: io.Discard,
+		Stderr: io.Discard,
+		Tty:    false,
+	}); err != nil {
+		return fmt.Errorf("terminating ephemeral container %s: %w", ecName, err)
+	}
+
+	if err := ec.waitForContainerTerminated(ctx, namespace, podName, ecName); err != nil {
+		return err
+	}
+	if err := ec.removeEphemeralContainer(ctx, namespace, podName, ecName); err != nil {
+		return fmt.Errorf("removing ephemeral container %s: %w", ecName, err)
+	}
+
+	ec.started.Delete(key)
 	return nil
+}
+
+func (ec *EphemeralCapture) waitForContainerTerminated(ctx context.Context, namespace, podName, containerName string) error {
+	for range 30 {
+		pod, err := ec.client.Pods(namespace).Get(ctx, podName, metav1.GetOptions{})
+		if err != nil {
+			return err
+		}
+
+		for _, status := range pod.Status.EphemeralContainerStatuses {
+			if status.Name == containerName && status.State.Terminated != nil {
+				return nil
+			}
+		}
+
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+	return fmt.Errorf("timeout waiting for ephemeral container %s to terminate", containerName)
+}
+
+func (ec *EphemeralCapture) removeEphemeralContainer(ctx context.Context, namespace, podName, containerName string) error {
+	pod, err := ec.client.Pods(namespace).Get(ctx, podName, metav1.GetOptions{})
+	if err != nil {
+		return err
+	}
+
+	filtered := pod.Spec.EphemeralContainers[:0]
+	for _, c := range pod.Spec.EphemeralContainers {
+		if c.Name != containerName {
+			filtered = append(filtered, c)
+		}
+	}
+	pod.Spec.EphemeralContainers = filtered
+
+	_, err = ec.client.Pods(namespace).UpdateEphemeralContainers(ctx, podName, pod, metav1.UpdateOptions{})
+	return err
 }

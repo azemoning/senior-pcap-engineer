@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/senior-pcap-engineer/spe/internal/session"
+	"github.com/azemoning/senior-pcap-engineer/internal/session"
 )
 
 func TestExportRequiresArg(t *testing.T) {

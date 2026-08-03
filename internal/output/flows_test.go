@@ -135,6 +135,33 @@ func TestGenerateFlowLogs_UDPFlow(t *testing.T) {
 	}
 }
 
+func TestGenerateFlowLogs_Deterministic(t *testing.T) {
+	tmpDir := t.TempDir()
+	pcapPath := filepath.Join(tmpDir, "test.pcap")
+	writeFlowTestPcap(t, pcapPath)
+
+	out1 := filepath.Join(tmpDir, "flows1.json")
+	out2 := filepath.Join(tmpDir, "flows2.json")
+	if err := GenerateFlowLogs([]string{pcapPath}, out1); err != nil {
+		t.Fatalf("first pass failed: %v", err)
+	}
+	if err := GenerateFlowLogs([]string{pcapPath}, out2); err != nil {
+		t.Fatalf("second pass failed: %v", err)
+	}
+
+	d1, err := os.ReadFile(out1)
+	if err != nil {
+		t.Fatalf("reading first output: %v", err)
+	}
+	d2, err := os.ReadFile(out2)
+	if err != nil {
+		t.Fatalf("reading second output: %v", err)
+	}
+	if string(d1) != string(d2) {
+		t.Error("expected deterministic flow log output across runs")
+	}
+}
+
 func TestPipeline_ProcessJSONFormat(t *testing.T) {
 	tmpDir := t.TempDir()
 	pcapPath := filepath.Join(tmpDir, "test.pcap")

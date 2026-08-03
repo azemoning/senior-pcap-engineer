@@ -9,12 +9,12 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/senior-pcap-engineer/spe/internal/capture"
-	"github.com/senior-pcap-engineer/spe/internal/k8s"
-	"github.com/senior-pcap-engineer/spe/internal/output"
-	"github.com/senior-pcap-engineer/spe/internal/resolver"
-	"github.com/senior-pcap-engineer/spe/internal/session"
-	"github.com/senior-pcap-engineer/spe/internal/upload"
+	"github.com/azemoning/senior-pcap-engineer/internal/capture"
+	"github.com/azemoning/senior-pcap-engineer/internal/k8s"
+	"github.com/azemoning/senior-pcap-engineer/internal/output"
+	"github.com/azemoning/senior-pcap-engineer/internal/resolver"
+	"github.com/azemoning/senior-pcap-engineer/internal/session"
+	"github.com/azemoning/senior-pcap-engineer/internal/upload"
 )
 
 var (
@@ -114,6 +114,12 @@ func runStart(cmd *cobra.Command, args []string) error {
 	fmt.Printf("Files:\n")
 	for _, f := range capSession.Files {
 		fmt.Printf("  - %s\n", f)
+	}
+	if len(capSession.Errors) > 0 {
+		fmt.Fprintln(os.Stderr, "\nWarnings:")
+		for _, e := range capSession.Errors {
+			fmt.Fprintf(os.Stderr, "  - %s\n", e)
+		}
 	}
 
 	var targetNames []string
